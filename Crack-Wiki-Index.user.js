@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Crack Wiki Index
 // @namespace    crack-wiki-check
-// @version      1.1.0
+// @version      1.2.0
 // @homepageURL  https://github.com/hawguking/Crack-Wiki-Index
 // @supportURL   https://github.com/hawguking/Crack-Wiki-Index/issues
 // @downloadURL  https://raw.githubusercontent.com/hawguking/Crack-Wiki-Index/main/Crack-Wiki-Index.user.js
@@ -299,10 +299,8 @@
   const norm = t => String(t || '').normalize('NFKC').toLowerCase().trim();
   const compact = s => s.replace(/\s+/g,' ').trim();
   function withoutNotes(s) {
-    const start=s.indexOf(OPEN);
-    if (start<0) return s;
-    const end=s.indexOf(CLOSE,start);
-    return s.slice(0,start)+(end<0?'':' '+withoutNotes(s.slice(end+CLOSE.length)));
+    return String(s||'').split(wikiBegin,1)[0].split(oocBegin,1)[0]
+      .replace(/(?:^|\n)\s*[\[(（【]*OOC\b[\s\S]*/i,'');
   }
   function plain(text,includeSpoilers) {
     let s=String(text).replace(/\r\n?/g,'\n').replace(/<!--[\s\S]*?-->/g,' ');
@@ -318,7 +316,7 @@
       .replace(/<\/?[a-z][^>\n]*>/gi,' ')
       .replace(/(?:https?:\/\/|\/(?:__wiki|wiki|__wiki_image)\/)\S+/gi,' ')
       .replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>')
-      .replace(/\(shortcut:/gi,'(단축어 ').replaceAll(OPEN,'').replaceAll(CLOSE,'')
+      .replace(/\(shortcut:/gi,'(단축어 ').replaceAll(OPEN,'').replaceAll(CLOSE,'').replaceAll(oocBegin,'').replaceAll(oocEnd,'')
       .replace(/^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*$/gm,'')
       .replace(/^\s*(?:[-=_*]{3,}|`{3,}\w*)\s*$/gm,'')
       .replace(/\*\*|__|~~/g,'').replace(/[ \t]+/g,' ')
@@ -526,7 +524,7 @@
   function instructionProblem(s) {
     const text=instruction(s);
     if (!text) return '내 지침을 작성하거나 기본 지침을 선택해 주세요.';
-    if (text.includes(OPEN) || text.includes(CLOSE)) return '지침에서 위키 참고 시작과 끝 구분 문구를 지워 주세요.';
+    if (hasNote(text)) return '지침에서 위키와 장기기억 참고 구분 문구를 지워 주세요.';
     if (s.mode==='auto' && wrap('x',text).length+100>s.budget)
       return '지침이 길어 위키를 넣을 공간이 부족합니다. 추가 분량 상한을 늘리거나 지침을 줄여 주세요.';
     return '';
@@ -635,15 +633,7 @@
   function correctRoom(s,body) {
     const path=current();
     return state===s && path?.chat && path.path===s.room?.path && path.story===s.record?.story &&
-      body?.chatId===path.chat && typeof body.message==='string' && body.message.trim().length>0;
-  }
-  function disconnect(s) {
-    const h=s?.hook;
-    if (!h) return;
-    s.hook=null;
-    if (h.entry.emitter===h.adapted) {
-      try {h.entry.emitter=h.original;} catch { /* Inactive adapters always pass through. */ }
-    }
+      body?.chatId===path.chat && (!body.storyId || body.storyId===path.story) && typeof body.message==='string' && body.message.trim().length>0;
   }
   function report(s,last,text,bad=false) {
     if (s!==state || s.last!==last || s.room.path!==current()?.path) return;
@@ -666,40 +656,190 @@
     insist(replyAPI(),'크랙에서 답변 수정 기능을 찾지 못했습니다. 페이지를 새로고침해 주세요.');
     insist(navigator.locks?.request && window.indexedDB,'안전한 원문 복구를 위해 브라우저 저장소와 잠금 기능이 필요합니다.');
     insist(!s.recover && !s.working,'먼저 이전 답변의 원문 복원을 확인해 주세요.');
-    const original=entry.emitter;
-    function adapted(transmit,body,...rest) {
-      const forward=()=>Reflect.apply(original,this,[transmit,body,...rest]);
-      if (s.hook?.adapted!==adapted || !correctRoom(s,body)) return forward();
-      if (s.working || activeJobs.has(s.room.chat) || s.recover)
-        return Promise.resolve(blocked('이전 답변 복원을 먼저 확인해 주세요.'));
-      // Only a normal user-initiated turn is eligible. Keep the exact original
-      // envelope, including the selected variant and all optional metadata.
-      if (body.eventId || body.message.includes(OPEN)) return forward();
-      // Use the room's saved history for a send, even when the virtualized
-      // chat view is scrolled to an older scene. No extra turn is generated.
-      const history=[];
-      let prepared;
-      try {
-        prepared=s.mode==='auto' && s.recent>0?null:plan(s,body.message,history);
-      } catch {
-        const err=blocked('선별 실패 · 설정을 확인하거나 주입을 꺼 주세요.');
-        report(s,s.last={status:''},err.error.message,true);
-        return Promise.resolve(err);
+    insist(s.checked && s.checkedStorage,'원문 복구 기록을 먼저 확인해 주세요.');
+    attach(s,entry,{
+      matches:body=>correctRoom(s,body),
+      begin(input) {
+        const last=s.last={mode:s.mode,status:'직전 답변 확인 중',at:Date.now(),extra:'',chosen:[]};
+        let history=[];
+        return {
+          id:tool,room:s.room,
+          valid:body=>correctRoom(s,body) && joint.enabled.get(tool)===s.hook?.provider && !!s.hook,
+          async prepare(api,messages,prev) {
+            if (s.mode==='auto') history=await historyFor(s,api,messages,prev);
+          },
+          pick(cap) {
+            if (s.mode==='full') return plan(s,input,[]);
+            return choose(s.index,input,history,Math.min(cap,s.budget),instruction(s),s.recent);
+          },
+          full:s.mode==='full'?(messages,prev)=>placeFull(s,plan(s,input,[]),messages,prev):null,
+          publish:result=>Object.assign(last,result),
+          status(text,bad) {report(s,last,(this.note?this.note+' · ':'')+text,bad);}
+        };
       }
-      const last=s.last={mode:s.mode,status:'직전 답변 확인 중',at:Date.now(),extra:'',chosen:[]};
-      if (prepared && !prepared.extra) {
-        report(s,last,'일치 항목 없음 · 위키 없이 전송');
-        return forward();
-      }
-      return dispatch(s,{body,adapted,forward,last,prepared,history,input:body.message,prev:body.prevMessageId});
-    }
-    entry.emitter=adapted;
-    if (entry.emitter!==adapted) throw new Error('크랙 전송 기능에 연결되지 않았습니다.');
-    s.hook={original,adapted,entry};
+    });
   }
   // Local projection of a confirmed edit. Only the active transaction and exact
   // body match are eligible. Server reads below retain their original fetchers.
-  const EDIT_CAP=8000, MAX_REPLIES=6, activeJobs=new Map();
+  const tool='wiki';
+  // Crack Wiki Index / Longterm OOC · shared reply transaction, protocol 1.
+  // Both distributions include the coordinator. The first connected tool owns
+  // the wrapper. The other contributes a plan, never a second send.
+  const bridgeKey=Symbol.for('hawguking.crack.reply-coordinator.v1');
+  if (!window[bridgeKey]) Object.defineProperty(window,bridgeKey,{value:{
+    clients:new Map(), enabled:new Map(), binding:null, jobs:new Map(),
+    originals:new Map(), views:new Map(), databases:new Map()
+  }});
+  const joint=window[bridgeKey], activeJobs=joint.jobs;
+  const EDIT_CAP=8000, MAX_REPLIES=6;
+  const wikiBegin='【위키 RP 참고 시작】',wikiEnd='【위키 RP 참고 끝】';
+  const oocBegin='【장기기억 OOC 참고 시작】',oocEnd='【장기기억 OOC 참고 끝】';
+  const hasNote=text=>[wikiBegin,wikiEnd,oocBegin,oocEnd].some(marker=>text.includes(marker));
+  const upgradeHint='위키 인덱스 1.2.0과 장기기억 OOC 2.0.0 공동 주입판을 설치하고 새로고침해 주세요.';
+  function incompatible() {
+    const peer=tool==='wiki'?'ooc':'wiki';
+    const id=peer==='wiki'?'crack-wiki-check':'crack-longterm-ooc-inserter-panel';
+    return !!document.getElementById(id) && !joint.clients.has(peer);
+  }
+  function combined(s) {
+    return !!s.hook && joint.enabled.size===2 &&
+      [...joint.enabled.values()].every(x=>x.room.path===s.room.path);
+  }
+  function forClients(action,...args) {
+    for (const client of joint.clients.values()) {
+      try { client[action](...args); } catch { /* UI failures cannot own a transaction. */ }
+    }
+  }
+  function syncWork(room,working) {forClients('progress',room,working);}
+  function finishWork(room) {
+    activeJobs.delete(room.chat);
+    forClients('finish',room);
+  }
+  function disconnect(s) {
+    const h=s?.hook;
+    if (!h) return;
+    s.hook=null;
+    if (joint.enabled.get(tool)===h.provider) joint.enabled.delete(tool);
+    if (!joint.enabled.size && joint.binding?.adapted===h.adapted) {
+      joint.binding=null;
+      try { if (h.entry.emitter===h.adapted) h.entry.emitter=h.original; } catch {}
+    }
+    queueMicrotask(()=>forClients('paint'));
+  }
+  function attach(s,entry,provider) {
+    insist(!incompatible(),upgradeHint);
+    insist(!activeJobs.has(s.room.chat),'이전 답변 복원 중입니다.');
+    let binding=joint.binding;
+    if (binding) {
+      insist(binding.entry===entry && entry.emitter===binding.adapted,'전송 연결이 변경되었습니다. 새로고침해 주세요.');
+    } else {
+      const original=entry.emitter;
+      function adapted(transmit,body,...rest) {
+        const forward=()=>Reflect.apply(original,this,[transmit,body,...rest]);
+        if (joint.binding?.adapted!==adapted || !body || body.eventId || body.reroll || body.autoPlay ||
+            typeof body.message!=='string' || !body.message.trim()) return forward();
+        const team=['wiki','ooc'].map(k=>joint.enabled.get(k)).filter(p=>p?.matches(body));
+        if (!team.length) return forward();
+        const room=team[0].room;
+        if (activeJobs.has(room.chat) || team.some(p=>p.pending()))
+          return Promise.resolve(blocked('이전 답변을 먼저 복원해 주세요.'));
+        if (entry.emitter!==adapted || incompatible())
+          return Promise.resolve(blocked(upgradeHint));
+        if (body.message.includes(wikiBegin) || body.message.includes(oocBegin)) return forward();
+        const plans=team.map(p=>p.begin(body.message));
+        const parts=plans.filter(part=>!part.skip);
+        if (!parts.length) return forward();
+        return dispatch({room,body,adapted,forward,parts,input:body.message,prev:body.prevMessageId});
+      }
+      try {entry.emitter=adapted;} catch {}
+      insist(entry.emitter===adapted,'크랙 전송 기능에 연결되지 않았습니다.');
+      binding=joint.binding={entry,original,adapted};
+    }
+    provider.room=s.room;
+    provider.pending=()=>s.working || s.recover;
+    joint.enabled.set(tool,provider);
+    s.hook={...binding,provider};
+    queueMicrotask(()=>forClients('paint'));
+  }
+  const blocked=message=>({error:{message:'크랙 참고 자료 · 전송 중지 · '+message,statusCode:409}});
+  const lockFor=(room,fn)=>navigator.locks.request('crack-wiki-rp/answer/'+room.chat,
+    {ifAvailable:true},locked=>{
+      insist(locked,'다른 탭에서 이 채팅의 답변을 처리 중입니다.');
+      return fn();
+    });
+  // Both tools can recover a mixed transaction even if the other was removed.
+  // v3 records from earlier standalone installs are consulted before any edit.
+  const journals=[
+    ['crack-reply-recovery-v1','answers','combined/'],
+    ['crack-wiki-rp-v1','works','reply-v3/'],
+    ['crack-longterm-ooc-v2','recovery','original/']
+  ];
+  async function journalOp(room,index,mode,value) {
+    const [name,store,prefix]=journals[index];
+    if (!joint.databases.has(name)) {
+      const opening=new Promise((resolve,reject)=>{
+        const req=indexedDB.open(name,1);
+        req.onupgradeneeded=()=>req.result.createObjectStore(store);
+        req.onerror=()=>reject(req.error || new Error('복구 저장소를 열 수 없습니다.'));
+        req.onblocked=()=>reject(new Error('다른 탭에서 복구 저장소를 사용 중입니다.'));
+        req.onsuccess=()=>{
+          const db=req.result;
+          db.onversionchange=()=>{db.close();joint.databases.delete(name);};
+          db.onclose=()=>joint.databases.delete(name);
+          resolve(db);
+        };
+      }).catch(e=>{joint.databases.delete(name);throw e;});
+      joint.databases.set(name,opening);
+    }
+    const db=await joint.databases.get(name),key=prefix+room.story+'/'+room.chat;
+    return new Promise((resolve,reject)=>{
+      const read=mode==='count' || mode==='get';
+      const tx=db.transaction(store,read?'readonly':'readwrite',read?{}:{durability:'strict'});
+      const target=tx.objectStore(store);
+      const job=mode==='add'?target.add(value,key):target[mode](key);
+      tx.oncomplete=()=>resolve(job.result);
+      tx.onabort=()=>reject(tx.error || new Error('복구 저장소 처리 실패'));
+    });
+  }
+  async function hasPending(room) {
+    return (await Promise.all(journals.map((_,i)=>journalOp(room,i,'count')))).some(Boolean);
+  }
+  function validTail(tail,index) {
+    if (typeof tail!=='string') return false;
+    const wiki=tail.startsWith('\n\n'+wikiBegin+'\n');
+    const ooc=tail.startsWith('\n\n'+oocBegin+'\n');
+    if (index===1) return wiki && tail.endsWith('\n'+wikiEnd);
+    if (index===2) return ooc && tail.endsWith('\n'+oocEnd);
+    if (ooc) return tail.endsWith('\n'+oocEnd);
+    return wiki && (tail.endsWith('\n'+wikiEnd) || (tail.includes('\n'+wikiEnd+'\n\n'+oocBegin+'\n') && tail.endsWith('\n'+oocEnd)));
+  }
+  function assertJournal(record,room,index=0) {
+    insist(record?.v===(index?3:4) && record.story===room.story && record.chat===room.chat &&
+      typeof record.token==='string' && Array.isArray(record.items) &&
+      record.items.length>=1 && record.items.length<=(index===2?1:MAX_REPLIES) &&
+      new Set(record.items.map(t=>t?.id)).size===record.items.length &&
+      record.items.every(t=>messageIdOK(t?.id) && typeof t.before==='string' && t.before.trim() &&
+         !hasNote(t.before) && validTail(t.tail,index) && (t.before+t.tail).length<=EDIT_CAP),
+      '원문 복구 기록의 형식이나 대상 방을 확인할 수 없습니다.');
+  }
+  async function journal(room) {
+    for (let i=0;i<journals.length;i++) {
+      const record=await journalOp(room,i,'get');
+      if (record!=null) {
+        assertJournal(record,room,i);
+        return {...record,source:i};
+      }
+    }
+    return null;
+  }
+  async function clearJournal(record) {
+    const index=record.source??0;
+    const live=await journalOp(record,index,'get');
+    insist(live?.token===record.token,'다른 복구 기록이 있어 보존했습니다.');
+    await journalOp(record,index,'delete');
+  }
+
+
   const roleOK=m=>m?.role==='assistant' && !m.error &&
     !['eventDirection','eventEntry','epilogue'].includes(m.kind) &&
     (m.status==null || ['end','completed','complete','done','success'].includes(m.status)) &&
@@ -708,9 +848,8 @@
   const messageIdOK=id=>validId(id) || (typeof id==='string' && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id));
   const roomOK=(m,room)=>m && messageIdOK(m._id) && (m.chatId==null || m.chatId===room.chat) &&
     (!m.storyId || m.storyId===room.story);
-  const restoredKey=room=>'reply-v3/'+room.story+'/'+room.chat;
   const isHere=s=>s===state && s.room?.path===current()?.path;
-  class ReplyError extends Error {}
+  const ReplyError=joint.ReplyError ||= class ReplyError extends Error {};
   function insist(condition,reason) { if (!condition) throw new ReplyError(reason); }
   async function bounded(promise,ms,message) {
     let timer;
@@ -749,8 +888,7 @@
     return resolver;
   }
   const unbox=r=>r?.data?.result==='SUCCESS'?r.data:r;
-  const views=new Map();
-  const origFns=new Map();
+  const views=joint.views,origFns=joint.originals;
   function projectResponse(result,chatId) {
     const record=views.get(chatId);
     if (!record) return result;
@@ -779,7 +917,7 @@
       };
       origFns.set(op,{fn,wrapped});
       try {op.fetcher=wrapped;} catch { /* Check the assignment below. */ }
-      insist(op.fetcher===wrapped,'화면에서 위키를 감출 수 없어 중지했습니다.');
+      insist(op.fetcher===wrapped,'화면에서 참고문을 감출 수 없어 중지했습니다.');
     }
   }
   function releaseDisplay(record) {
@@ -899,7 +1037,11 @@
     const portions=[];
     for (let i=0;i<capacities.length;i++) {
       const available=capacities[i];
-      let cut=Math.min(available,rest.length);
+      // The oldest reply can have more room than the newest. Keep a
+      // nonempty part for each subsequent reply, including the selected one.
+      const count=capacities.length-i;
+      const reserve=Math.min(100,Math.floor(rest.length/count))*(count-1);
+      let cut=Math.min(available,rest.length-reserve);
       if (cut<rest.length) {
         const slack=capacities.slice(i+1).reduce((a,b)=>a+b,0)-(rest.length-cut);
         const boundary=Math.max(rest.lastIndexOf('\n',cut-1),rest.lastIndexOf('。',cut-1),rest.lastIndexOf('. ',cut-1));
@@ -913,17 +1055,12 @@
     insist(!rest && portions.join('')===text,'전체 위키를 담을 공간이 부족합니다.');
     return portions;
   }
-  function placement(s,prepared,input,history,messages,prevId) {
+  function placeFull(s,prepared,messages,prevId) {
     const replies=selectReplies(messages,prevId);
     const top=replies[0];
     const space=m=>EDIT_CAP-m.content.length;
-    const noExisting=m=>insist(!m.content.includes(OPEN),'답변에 참고문이 남아 있습니다. 먼저 원문을 확인해 주세요.');
+    const noExisting=m=>insist(!hasNote(m.content),'답변에 참고문이 남아 있습니다. 먼저 원문을 확인해 주세요.');
     noExisting(top);
-    if (s.mode==='auto') {
-      if (prepared.extra.length>space(top))
-        prepared=choose(s.index,input,history,Math.min(space(top),s.budget),instruction(s),s.recent);
-      insist(prepared.extra,'직전 답변에 참고 지침과 위키를 넣을 공간이 부족합니다.');
-    }
     if (prepared.extra.length<=space(top)) {
       return {prepared,items:[{id:top._id,before:top.content,tail:prepared.extra}]};
     }
@@ -944,35 +1081,6 @@
     const parts=splitFull(raw,caps);
     const items=chosen.map((m,i)=>({id:m._id,before:m.content,tail:wrap(label(i+1,parts.length)+parts[i],instruction(s))}));
     return {prepared:{...prepared,extra:items.map(e=>e.tail).join('')},items};
-  }
-  // Keep recovery independent of whichever chat happens to be visible next.
-  // No retries of the user's send. A lock spans edit, generation and cleanup.
-  const blocked=message=>({error:{message:'Crack Wiki Index · 전송 중지 · '+message,statusCode:409}});
-  const lockFor=(room,fn)=>navigator.locks.request('crack-wiki-rp/answer/'+room.chat,
-    {ifAvailable:true},locked=>{
-      insist(locked,'다른 탭에서 이 채팅의 답변을 처리 중입니다.');
-      return fn();
-    });
-  function assertJournal(record,room) {
-    insist(record?.v===3 && record.story===room.story && record.chat===room.chat &&
-      typeof record.token==='string' && Array.isArray(record.items) &&
-      record.items.length>=1 && record.items.length<=MAX_REPLIES &&
-      new Set(record.items.map(t=>t.id)).size===record.items.length &&
-      record.items.every(t=>messageIdOK(t.id) && typeof t.before==='string' && t.before.trim() &&
-         !t.before.includes(OPEN) && typeof t.tail==='string' && t.tail.startsWith('\n\n'+OPEN+'\n') &&
-         t.tail.endsWith('\n'+CLOSE) && (t.before+t.tail).length<=EDIT_CAP),
-      '원문 복구 기록의 형식이나 대상 방을 확인할 수 없습니다.');
-  }
-  async function journal(room) {
-    const record=await storage('get',restoredKey(room));
-    if (record!=null) assertJournal(record,room);
-    return record;
-  }
-  async function clearJournal(record) {
-    const key=restoredKey(record);
-    const live=await storage('get',key);
-    insist(live?.token===record.token,'다른 복구 기록이 있어 보존했습니다.');
-    await storage('delete',key);
   }
   async function restoreVerified(api,record,touched=null,uncertain=null) {
     const problems=[];
@@ -999,7 +1107,7 @@
     insist(fresh[0]?._id===messages[0]?._id,'최근 대화가 바뀌었습니다.');
     for (const row of items) {
       const m=fresh.find(t=>t._id===row.id);
-      insist(roleOK(m) && m.content===row.before+row.tail,'추가한 위키가 정확히 저장되지 않았습니다.');
+      insist(roleOK(m) && m.content===row.before+row.tail,'추가한 참고문이 정확히 저장되지 않았습니다.');
     }
   }
   async function waitReply(api,before,signal,room) {
@@ -1042,7 +1150,7 @@
     }
     return '새 답변 확인 시간 초과';
   }
-  function syncWork(room,working) {
+  function localProgress(room,working) {
     if (state.room?.path!==room.path) return;
     state.working=working;
     if (!working) state.checked=false;
@@ -1052,7 +1160,7 @@
     if (!s.room?.chat || s.checking || activeJobs.has(s.room.chat)) return;
     s.checking=true;
     try {
-      const count=await storage('count',restoredKey(s.room));
+      const count=await hasPending(s.room);
       if (isHere(s) && !s.working) {
         s.checkedStorage=true;
         s.recover=!!count;
@@ -1065,66 +1173,140 @@
       if (isHere(s)) {s.checked=true;render();attemptResume(s);}
     }
   }
-  function finishWork(room) {
-    activeJobs.delete(room.chat);
-    if (state.room?.path===room.path) {
-      syncWork(room,false);
-      void checkPending(state);
+  function assertActive(ctx) {
+    const {body,parts,adapted,input,prev}=ctx;
+    insist(joint.binding?.adapted===adapted && joint.binding.entry.emitter===adapted &&
+      body.message===input && body.prevMessageId===prev && !incompatible() &&
+      parts.every(p=>p.valid(body) && p.room.path===ctx.room.path),
+      '방·입력 또는 설정이 바뀌었습니다.');
+  }
+  // Actual space is the UTF-16 edit limit less the entire original answer.
+  // Try both configured budgets first. Only under pressure share space equally
+  // and lend unused capacity back. A memory is never cut mid-entry.
+  function allocate(ctx,messages) {
+    const wiki=ctx.parts.find(p=>p.id==='wiki'),ooc=ctx.parts.find(p=>p.id==='ooc');
+    const top=roleOK(messages[0])?selectReplies(messages,ctx.prev)[0]:null;
+    if (!top) {
+      if (wiki?.pick(EDIT_CAP).extra) throw new ReplyError('직전 AI 답변이 없거나 편집할 수 없습니다.');
+      for (const p of ctx.parts) p.note='편집 가능한 직전 답변이 없습니다.';
+      return [];
     }
+    insist(!hasNote(top.content),'이전 참고문이 남아 있습니다. 먼저 원문을 확인해 주세요.');
+    const space=Math.max(0,EDIT_CAP-top.content.length);
+    const blank=()=>({extra:'',chosen:[]});
+    if (wiki?.full) {
+      const result=wiki.full(messages,ctx.prev);
+      wiki.result=result.prepared;
+      const latest=result.items.find(row=>row.id===top._id);
+      if (ooc && latest) {
+        ooc.result=ooc.pick(space-latest.tail.length);
+        latest.tail+=ooc.result.extra;
+      }
+      return result.items;
+    }
+    const getW=n=>wiki?wiki.pick(Math.max(0,n)):blank();
+    const getO=n=>ooc?ooc.pick(Math.max(0,n)):blank();
+    let w=getW(space),o=getO(space);
+    if (w.extra.length+o.extra.length>space) {
+      const half=Math.floor(space/2);
+      let a=getW(half),b=getO(space-half);
+      if (a.extra.length && b.extra.length) {
+        a=getW(space-b.extra.length);
+        b=getO(space-a.extra.length);
+      } else if (a.extra.length) {
+        b=getO(space-a.extra.length);
+        a=getW(space-b.extra.length);
+      } else {
+        a=getW(space-b.extra.length);
+        b=getO(space-a.extra.length);
+      }
+      // A large indivisible memory may need more than half. Try a compact
+      // wiki excerpt alongside it before giving either source the whole turn.
+      if (!a.extra || !b.extra) {
+        const compactWiki=getW(space-o.extra.length);
+        if (compactWiki.extra) {a=compactWiki;b=o;}
+        else {
+          const spare=getO(space-w.extra.length);
+          if (spare.extra || !b.extra) {a=w;b=spare;}
+        }
+      }
+      w=a;o=b;
+    }
+    if (wiki) {
+      if (!w.extra && getW(EDIT_CAP).extra) {
+        insist(o.extra,'직전 답변에 참고 지침과 위키를 넣을 공간이 부족합니다.');
+        wiki.note='공간 부족으로 위키 생략';
+      }
+      wiki.result=w;
+    }
+    if (ooc) ooc.result=o;
+    const tail=w.extra+o.extra;
+    return tail?[{id:top._id,before:top.content,tail}]:[];
   }
-  function assertActive(s,ctx) {
-    insist(correctRoom(s,ctx.body) && s.hook?.adapted===ctx.adapted &&
-      s.hook.entry.emitter===ctx.adapted && ctx.body.message===ctx.input &&
-      ctx.body.prevMessageId===ctx.prev,'방·입력 또는 설정이 바뀌었습니다.');
-  }
-  function dispatch(s,ctx) {
-    const {room}=s, {last,forward,input,prev}=ctx;
-    const key=restoredKey(room);
+  function dispatch(ctx) {
+    const {room,parts,forward,prev}=ctx;
     activeJobs.set(room.chat,true);
     syncWork(room,true);
     return new Promise(resolve=>{
       let settled=false;
       const settle=value=>{if (!settled) {settled=true;resolve(value);}};
-      const stop=reason=>{
-        settle(blocked(reason));
-        report(s,last,'전송 중지 · '+reason,true);
+      const reportAll=(text,bad=false)=>{
+        for (const p of parts) {
+          try {p.status(text,bad);} catch {}
+        }
       };
       async function work() {
-        assertActive(s,ctx);
-        insist(!await storage('count',key),'복원 대기 중인 원문이 있습니다.');
+        assertActive(ctx);
+        insist(!await hasPending(room),'복원 대기 중인 원문이 있습니다.');
+        for (const p of parts) {
+          if (p.refresh) await p.refresh();
+          assertActive(ctx);
+        }
         const api=channel(room);
         const messages=await api.list();
-        assertActive(s,ctx);
-        const history=ctx.prepared?ctx.history:await historyFor(s,api,messages,prev);
-        assertActive(s,ctx);
-        const picked=ctx.prepared || plan(s,input,history);
-        if (!picked.extra) {
-          report(s,last,'일치 항목 없음 · 위키 없이 전송');
+        assertActive(ctx);
+        // Both local selectors can apply different history windows without
+        // reading the same pages twice. Never cache post-edit verification.
+        const pages=new Map();
+        const reader={list(limit,data) {
+          const key=data?.data?.nextCursor;
+          if (!pages.has(key)) pages.set(key,api.list(limit,data));
+          return pages.get(key);
+        }};
+        for (const p of parts) {
+          await p.prepare(reader,messages,prev);
+          assertActive(ctx);
+        }
+        const items=allocate(ctx,messages);
+        const used=parts.filter(p=>p.result?.extra);
+        for (const p of parts) {
+          if (!p.result?.extra) p.note=p.note||p.result?.reason||'일치 항목 없음';
+        }
+        if (!items.length) {
+          reportAll('원문 전송');
           try {
             const ack=await bounded(forward(),40000,'전송 확인 시간 초과');
             settle(ack);
-            if (ack?.error) report(s,last,'위키 없이 전송 · 크랙에서 거절',true);
+            if (ack?.error || ack?.ok===false || ack?.success===false) reportAll('크랙 전송 거절',true);
           } catch {
             const message='전송 결과 미확인 · 자동 재시도 없음';
-            report(s,last,message,true);
+            reportAll(message,true);
             settle({error:{statusCode:503,message}});
           }
           return;
         }
-        const {prepared,items}=placement(s,picked,input,history,messages,prev);
-        const record={v:3,token:crypto.randomUUID(),story:room.story,chat:room.chat,items,at:Date.now()};
+        const record={v:4,token:crypto.randomUUID(),story:room.story,chat:room.chat,items,at:Date.now()};
         assertJournal(record,room);
-        // An atomic add cannot replace an older recovery record.
-        await storage('add',key,record);
+        await journalOp(room,0,'add',record);
         const touched=new Set();
-        let invoked=false, summary='', bad=false, uncertain=null;
+        let invoked=false,summary='',bad=false,uncertain=null;
         try {
-          assertActive(s,ctx);
+          assertActive(ctx);
           displayOriginal(record);
           for (const row of items) {
             const fresh=await api.one(row.id);
             insist(roleOK(fresh) && fresh.content===row.before,'전송 전에 답변이 바뀌었습니다.');
-            assertActive(s,ctx);
+            assertActive(ctx);
             touched.add(row.id);
             try {await api.edit(row.id,row.before+row.tail);}
             catch(e) {
@@ -1134,10 +1316,11 @@
             }
           }
           await verifyAfter(api,messages,items);
-          assertActive(s,ctx);
-          Object.assign(last,prepared);
-          const count=items.length+'개 답변 · '+fmt(size(prepared.extra))+'자';
-          report(s,last,count+' 임시 주입 · 응답 대기');
+          assertActive(ctx);
+          for (const p of parts) if (p.result) p.publish(p.result);
+          const count=(used.length===2?'공동 주입':'임시 주입')+' · '+items.length+'개 답변 · '+
+            fmt(items.reduce((n,item)=>n+size(item.tail),0))+'자';
+          reportAll(count+' · 응답 대기');
           invoked=true;
           const ack=await bounded(forward(),40000,'전송 확인 시간 초과');
           settle(ack);
@@ -1156,43 +1339,66 @@
           if (invoked) {
             summary='전송 결과 미확인 · 자동 재시도 없음';
             settle({error:{statusCode:503,message:summary}});
-          } else {
-            const reason=failure(e);
-            summary='전송 중지 · '+reason;
-          }
+          } else summary='전송 중지 · '+failure(e);
         } finally {
-          let repair=false;
           try {
             activeJobs.set(room.chat,true);
             syncWork(room,true);
             await restoreVerified(api,record,touched,uncertain);
             if (touched.size) summary+=' · 원문 복원 완료';
           } catch(e) {
-            repair=true; bad=true;
+            bad=true;
             summary+=' · 복원 대기 · '+failure(e);
-            disconnect(s);
-            if (state.room?.path===room.path) {state.recover=true;disconnect(state);}
-          } finally {
-            releaseDisplay(record);
-          }
+            forClients('recover',room);
+          } finally {releaseDisplay(record);}
           if (!settled) settle(blocked(summary.replace(/^전송 중지 · /,'')));
-          if (repair && s.room.chat) turnOff(s);
-          if (repair && !isHere(s) && state.room) showToast('이전 채팅방에서 원문 복원이 필요합니다.',true);
-          report(s,last,summary,bad);
+          reportAll(summary,bad);
         }
       }
       Promise.resolve().then(()=>lockFor(room,work)).catch(e=>{
-        if (!settled) stop(failure(e));
+        if (!settled) {
+          const reason=failure(e);
+          settle(blocked(reason));
+          reportAll('전송 중지 · '+reason,true);
+        }
       }).finally(()=>finishWork(room));
     });
   }
+
+
+  joint.clients.set(tool,{
+    paint:()=>{if (state.room) render();},
+    progress:localProgress,
+    pause(room) {
+      if (state.room?.path===room.path) disconnect(state);
+    },
+    recover(room) {
+      if (state.room?.path!==room.path) {
+        if (state.room) showToast('이전 채팅방에서 원문 복원이 필요합니다.',true);
+        return;
+      }
+      state.recover=true;
+      if (state.hook) turnOff(state);
+    },
+    repaired(room) {
+      if (state.room?.path!==room.path) return;
+      state.last=null;
+      if (state.hook || state.activation) turnOff(state);
+      $('backupText').textContent='';$('backupText').hidden=true;
+    },
+    finish(room) {
+      if (state.room?.path!==room.path) return;
+      localProgress(room,false);
+      void checkPending(state);
+    }
+  });
   async function repairAction(action) {
     const s=state, room=s.room;
     if (!s.recover || !room?.chat || s.working || activeJobs.has(room.chat)) return;
     if (action==='discard' && !confirm('크랙에서 직접 답변을 확인하셨나요? 이 브라우저의 원문 복구 기록만 지웁니다. 크랙에 남은 수정은 그대로 유지됩니다.')) return;
     activeJobs.set(room.chat,true);
     syncWork(room,true);
-    disconnect(s);
+    forClients('pause',room);
     try {
       await lockFor(room,async()=>{
         const record=await journal(room);
@@ -1212,7 +1418,8 @@
           await restoreVerified(api,record);
         }
         if (isHere(s)) {
-          s.recover=false;s.last=null;turnOff(s);
+          forClients('repaired',room);
+          s.recover=false;s.last=null;
           $('backupText').textContent='';$('backupText').hidden=true;
           notify(action==='discard'?'이 방의 복구 기록만 삭제했습니다.':'원문 복원 확인 완료 · 화면에 참고문이 보이면 새로고침해 주세요.');
         }
@@ -1307,7 +1514,7 @@
   }
   const host=document.createElement('div');
   host.id='crack-wiki-check';
-  host.dataset.wikiIndex='1.1.0';
+  host.dataset.wikiIndex='1.2.0';
   const root=host.attachShadow({mode:'open'});
   const $=id=>root.getElementById(id);
   const items=sel=>Array.from(root.querySelectorAll(sel));
@@ -1774,9 +1981,9 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-
     $('less').disabled=locked || s.recent<=0;
     $('more').disabled=locked || s.recent>=20;
     $('modeSummary').textContent=held?'':full?'전체':('자동선별 · 최대 '+fmt(s.budget)+'자');
-    $('state').textContent=held?'처리 중':s.recover?'복원 대기':active?'주입 켜짐':'주입 꺼짐';
+    $('state').textContent=held?'처리 중':s.recover?'복원 대기':combined(s)?'공동 주입':active?'주입 켜짐':'주입 꺼짐';
     $('state').classList.toggle('live',active);
-    $('room').textContent='v1.1.0  ·  '+(s.room.chat?'채팅방 '+s.room.chat.slice(-6):'작품 상세');
+    $('room').textContent='v1.2.0  ·  '+(s.room.chat?'채팅방 '+s.room.chat.slice(-6):'작품 상세');
     $('name').textContent=r?r.name:busy?'위키를 확인하고 있습니다':wait?'저장본 확인 중':s.cache?'이 작품의 저장본':'저장된 위키 없음';
     $('stats').textContent=r?'문서 '+fmt(r.docs.length)+'개 · 원문 '+fmt(r.total)+'자':
         s.cache?'이 브라우저에 보관 중':wait?'':'본문과 연결된 하위 문서를 읽습니다.';
@@ -1825,10 +2032,11 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-
     $('switchText').textContent=held?'원문 확인 및 처리 중…':s.recover?'원문 복원이 필요합니다':active?'주입 끄기':
       !s.room.chat?'채팅방에서 주입 가능':(full?'전체':'자동선별')+' 주입 켜기';
     $('switch').classList.toggle('active',active);
-    $('switch').disabled=locked || !!s.saving || s.recover || !active && (!s.room.chat || !r || busy || !!problem || (full && (!s.fullOK || !!r.errors.length)));
+    $('switch').disabled=locked || !!s.saving || s.recover || !active && (!s.checked || !s.checkedStorage || !s.room.chat || !r || busy || !!problem || (full && (!s.fullOK || !!r.errors.length)));
     $('notice').textContent=!s.room.chat?'채팅방에서 저장본이 자동으로 열립니다.':
       held?'원문 복원 완료까지 이 탭을 유지해 주세요.':
       s.recover?'상단의 원문 복원에서 처리할 수 있습니다.':
+      combined(s)?'장기기억 OOC와 함께 주입합니다. 답변 원문을 포함해 8,000자까지 사용하며, 복원 전에 탭을 닫으면 자료가 남을 수 있습니다.':
       problem || ((r?.errors?.length?'읽은 문서만 사용합니다. ':'')+
         '일반 전송 직전에 서버의 AI 답변을 잠시 수정하고 응답 후 복원합니다. 탭을 닫으면 위키가 남을 수 있습니다.');
     updateLast();
@@ -1866,7 +2074,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-
     const test=$('test').value;
     const raw=test.trim()?test:draft();
     const referred=last?s.last:plan(s,raw);
-    const label=last?'직전 전송':test.trim()?'시험 입력':'현재 입력';
+    const label=last?'직전 전송':(test.trim()?'시험 입력':'현재 입력')+(combined(s)?' · 공동 주입 전 예상치':'');
     const extra=referred?.extra||'';
     const count=referred?.chosen?.length;
     $('previewCount').textContent=!s.record?'먼저 위키를 불러와 주세요.':label+' · '+
@@ -2033,9 +2241,9 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-
     if (now.chat && !state.checked && !state.checking && !activeJobs.has(now.chat)) void checkPending(state);
     attemptResume(state);
     if (!menu.isConnected) queueMenu();
-    if (state.hook && state.hook.entry.emitter!==state.hook.adapted) {
+    if (state.hook && (state.hook.entry.emitter!==state.hook.adapted || incompatible())) {
       turnOff(state);
-      notify('전송 연결이 변경되어 주입을 껐습니다. 다시 확인해 주세요.',true);
+      notify(incompatible()?upgradeHint:'전송 연결이 변경되어 주입을 껐습니다. 다시 확인해 주세요.',true);
       showToast('전송 연결 변경 · 주입 꺼짐',true);
     }
   }
@@ -2099,14 +2307,14 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-
   for (const id of ['fullOK','secrets','multi']) $(id).onchange=()=>editPreference(id,$(id).checked);
   $('endWait').onclick=()=>{
     const job=activeJobs.get(state.room?.chat);
-    if (job instanceof AbortController && confirm('위키 참고문을 지금 제거하고 원문을 복원할까요? 크랙의 답변 생성은 계속될 수 있습니다.')) job.abort();
+    if (job instanceof AbortController && confirm('추가한 참고문을 모두 제거하고 원문을 복원할까요? 크랙의 답변 생성은 계속될 수 있습니다.')) job.abort();
   };
   $('repair').onclick=()=>repairAction('restore');
   $('showBackup').onclick=()=>repairAction('show');
   $('discard').onclick=()=>repairAction('discard');
   $('switch').onclick=()=>{
     sync();
-    if (!state.room || state.task || state.saving) return;
+    if (!state.room || state.task || state.saving || state.working || activeJobs.has(state.room.chat)) return;
     if (state.hook) {turnOff(state);notify('이 방의 주입을 껐습니다.');return;}
     try {
       connect(state);
