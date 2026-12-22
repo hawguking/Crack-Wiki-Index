@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         Crack Wiki Index
 // @namespace    crack-wiki-check
-// @version      1.2.0
+// @version      1.2.1
 // @homepageURL  https://github.com/hawguking/Crack-Wiki-Index
 // @supportURL   https://github.com/hawguking/Crack-Wiki-Index/issues
 // @downloadURL  https://raw.githubusercontent.com/hawguking/Crack-Wiki-Index/main/Crack-Wiki-Index.user.js
 // @updateURL    https://raw.githubusercontent.com/hawguking/Crack-Wiki-Index/main/Crack-Wiki-Index.user.js
 // @description  크랙 사이드바에서 작품 위키를 저장하고 선택한 자료를 AI 답변에 임시로 넣은 뒤 원문을 복원합니다.
-// @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIHJ4PSI4IiBmaWxsPSIjZGI0NTJjIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNCw0KSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIxLjciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEyIDZDOSAzLjg1IDUuNiAzLjU1IDIgNC42NXYxNGMzLjUtMSA3LS42IDEwIDEuNSAzLTIuMSA2LjUtMi41IDEwLTEuNXYtMTRDMTguNCAzLjU1IDE1IDMuODUgMTIgNlptMCAwdjE0TTUgOGMxLjUtLjMyIDIuNy0uMSA0IC40Mk01IDExLjRjMS41LS4zMiAyLjctLjEgNCAuNDJNMTUgOC40MmMxLjMtLjUyIDIuNS0uNzQgNC0uNDJtLTQgMy44MmMxLjMtLjUyIDIuNS0uNzQgNC0uNDIiLz48L2c+PC9zdmc+
+// @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIHJ4PSI4IiBmaWxsPSIjZmE1OTNjIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNCw0KSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIxLjciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEyIDZDOSAzLjg1IDUuNiAzLjU1IDIgNC42NXYxNGMzLjUtMSA3LS42IDEwIDEuNSAzLTIuMSA2LjUtMi41IDEwLTEuNXYtMTRDMTguNCAzLjU1IDE1IDMuODUgMTIgNlptMCAwdjE0TTUgOGMxLjUtLjMyIDIuNy0uMSA0IC40Mk01IDExLjRjMS41LS4zMiAyLjctLjEgNCAuNDJNMTUgOC40MmMxLjMtLjUyIDIuNS0uNzQgNC0uNDJtLTQgMy44MmMxLjMtLjUyIDIuNS0uNzQgNC0uNDIiLz48L2c+PC9zdmc+
 // @match        https://crack.wrtn.ai/*
 // @run-at       document-idle
 // @noframes
@@ -695,7 +695,7 @@
   const wikiBegin='【위키 RP 참고 시작】',wikiEnd='【위키 RP 참고 끝】';
   const oocBegin='【장기기억 OOC 참고 시작】',oocEnd='【장기기억 OOC 참고 끝】';
   const hasNote=text=>[wikiBegin,wikiEnd,oocBegin,oocEnd].some(marker=>text.includes(marker));
-  const upgradeHint='위키 인덱스 1.2.0과 장기기억 OOC 2.0.0 공동 주입판을 설치하고 새로고침해 주세요.';
+  const upgradeHint='위키 인덱스와 Crack RE-Member를 최신 버전으로 업데이트하고 새로고침해 주세요.';
   function incompatible() {
     const peer=tool==='wiki'?'ooc':'wiki';
     const id=peer==='wiki'?'crack-wiki-check':'crack-longterm-ooc-inserter-panel';
@@ -1514,7 +1514,7 @@
   }
   const host=document.createElement('div');
   host.id='crack-wiki-check';
-  host.dataset.wikiIndex='1.2.0';
+  host.dataset.wikiIndex='1.2.1';
   const root=host.attachShadow({mode:'open'});
   const $=id=>root.getElementById(id);
   const items=sel=>Array.from(root.querySelectorAll(sel));
@@ -1550,9 +1550,9 @@
   </svg>`;
   root.innerHTML=`<style>:host{all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;isolation:isolate;z-index:2147483645!important;display:block!important;direction:ltr!important}
 *,*:before,*:after{box-sizing:border-box} [hidden]{display:none!important}
-aside,output{font:var(--sz,15px)/1.53 var(--font,system-ui);letter-spacing:-.018em;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
-aside{position:absolute;inset:0 0 0 auto;display:flex;flex-direction:column;pointer-events:auto;background:var(--paper);width:min(100vw,var(--width,440px));height:100%;border-left:1px solid var(--line);box-shadow:-5px 0 22px #0001;animation:slide .19s ease-out;container-type:inline-size;--pad:22px}
-:host([data-side=left]) aside{inset:0 auto 0 0;border:0;border-right:1px solid var(--line);box-shadow:5px 0 22px #0001;--from:-100%}
+aside,output{font:var(--sz,15px)/1.55 var(--font,system-ui);letter-spacing:-.015em;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+aside{position:absolute;inset:0 0 0 auto;display:flex;flex-direction:column;pointer-events:auto;background:var(--paper);width:min(100vw,var(--width,440px));height:100%;border-left:1px solid var(--line);box-shadow:var(--shadow);animation:slide .16s ease-out;container-type:inline-size;--pad:22px}
+:host([data-side=left]) aside{inset:0 auto 0 0;border:0;border-right:1px solid var(--line);box-shadow:var(--shadow);--from:-100%}
 @keyframes slide{from{transform:translateX(var(--from,100%))}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 svg{flex:none}p,h2,h3,pre{margin:0}h2{font-size:1.23em;line-height:1.3;letter-spacing:-.04em}
@@ -1565,16 +1565,14 @@ button:disabled,input:disabled,select:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .bare,.ic{border:0;background:none;color:var(--dim);font-size:.85em;padding:6px;min-height:32px}
 .ic{width:34px;min-height:34px;padding:0;flex:none;border-radius:50%}
-.primary{background:var(--accent);border-color:transparent;color:var(--on)}
-.primary:hover:not(:disabled){background:var(--accent);filter:brightness(.93)}
 header,footer,nav{flex:none;padding:0 var(--pad)}
 header{padding-top:max(17px,env(safe-area-inset-top));padding-bottom:11px}
 header.row{gap:7px}#room{margin-top:3px;font-size:.78em}.mark{display:grid;place-items:center;margin-right:4px;color:var(--link)}
 nav{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);gap:4px}
 nav button{color:var(--dim);background:none;border:0;padding:11px 2px 12px;font-size:.93em;font-weight:600;border-radius:0;border-bottom:2px solid transparent;margin-bottom:-1px}
-nav button:hover:not(:disabled){background:none;color:var(--link)}nav button[aria-pressed=true]{color:var(--link);border-bottom-color:var(--accent)}
+nav button:hover:not(:disabled){background:none;color:var(--link)}nav button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--accent)}
 main{min-height:0;overflow:auto;overscroll-behavior:contain;flex:1;padding:18px var(--pad) 25px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-#book{background:var(--tint);border:1px solid var(--edging);border-radius:15px;position:relative;padding:15px 16px;overflow:hidden}
+#book{background:var(--soft);border:1px solid var(--edging);border-radius:15px;position:relative;padding:15px 16px;overflow:hidden}
 #workTag{font-size:.79em;font-weight:700;color:var(--link);margin-bottom:4px}
 #name{font-size:1.15em;letter-spacing:-.03em;line-height:1.45}#stats{margin-top:2px;color:var(--sub)}
 #name,#stats{padding-right:75px}#book .shelf{position:absolute;color:var(--accent);width:76px;right:14px;top:20px;pointer-events:none}
@@ -1597,7 +1595,7 @@ input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{appearance:non
 .stepper button{min-height:36px;font-size:1.24em;padding:0;width:35px;background:transparent;border:0;color:var(--sub)}
 input.toggle{appearance:none;flex:none;background:var(--switchOff);padding:3px;width:39px;height:23px;cursor:pointer;border:0;border-radius:14px;margin:0}
 input.toggle:before{display:block;content:"";width:17px;height:17px;background:var(--paper);border-radius:50%;transition:transform .15s}
-input.toggle:checked{background:var(--accent)}input.toggle:checked:before{background:var(--on);transform:translateX(16px)}
+input.toggle:checked{background:var(--accent)}input.toggle:checked:before{transform:translateX(16px)}
 .check{align-items:flex-start;font-size:.91em;margin:6px 0 15px}.check input{width:17px;height:17px;flex:none;margin:2px 0}
 details{border-top:1px solid var(--line)}details[open]{padding-bottom:13px}
 summary{list-style:none;font-weight:600;font-size:.97em;padding:14px 0;cursor:pointer}summary::-webkit-details-marker{display:none}
@@ -1639,6 +1637,85 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-
  #palettes button{font-size:.81em}
 }
 @media(max-height:580px){header{padding-block:8px}footer{padding-block:9px}#notice{display:none}#room{display:none}#switch{min-height:38px;margin-top:4px}}
+/* C4 controls, scoped to this panel. */
+:host{--rimLight:#ffffff1b;--buttonShadow:#0000002e;--trackShadow:#00000030;--wash:#ffffff0a;--ease:cubic-bezier(.2,.74,.24,1)}
+:host([data-tone=light]){--rimLight:#ffffffcf;--buttonShadow:#22263718;--trackShadow:#29242e0c;--wash:#ffffff78}
+aside{--pad:23px}
+header.row{padding:max(16px,env(safe-area-inset-top)) 19px 16px var(--pad);gap:7px}
+h2{font-size:1.333em;letter-spacing:-.035em}
+.mark{color:var(--accent);margin-right:3px}
+header .ic{width:34px;min-height:34px}
+#room{font-size:.8em}
+nav{gap:12px}
+nav button{flex:1;min-height:44px;white-space:nowrap;font-size:min(1em,3.8cqw);color:var(--sub);padding:9px 0 10px}
+nav button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--accent)}
+main,#scroll{padding-top:18px}
+footer{padding:16px var(--pad) max(18px,env(safe-area-inset-bottom))}
+footer :is(#switch,#insert,#save,#showManual,#cancel){min-height:47px;font-size:1.065em;line-height:1.3;font-weight:700}
+button,select,summary{touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color 160ms var(--ease),color 160ms var(--ease),border-color 160ms var(--ease),box-shadow 170ms var(--ease),filter 150ms var(--ease),translate 155ms var(--ease),scale 135ms var(--ease),opacity 150ms var(--ease)}
+button.ic,button.bare{border-radius:11px;color:var(--em)}
+button:is(.ic,.bare):hover:not(:disabled){box-shadow:inset 0 1px var(--wash);background:var(--raised);color:var(--ink)}
+button.bare[aria-pressed=true]{background:var(--soft);color:var(--link)}
+button:where(#load,#retry,#restore,#showBackup,#showManual,#cancel,#refresh,#editRule,#undoRule,#endWait),select,#palettes button:not([aria-pressed=true]){
+ min-height:38px;border-color:var(--light);background-color:var(--raised);background-image:linear-gradient(175deg,var(--wash),transparent 76%);
+ border-radius:12px;box-shadow:inset 0 1px 0 var(--rimLight),0 1px 2px var(--buttonShadow)
+}
+.primary,.primary:hover:not(:disabled),#switch.primary{
+ background:var(--cta);color:var(--onCta);border:1px solid #0000000d;border-radius:13px;font-weight:700;
+ background-image:linear-gradient(176deg,#ffffff2e 0%,#ffffff09 44%,#00000009 100%);
+ box-shadow:inset 0 1px 0 #ffffff4d,inset 0 -1px 0 #00000013,0 2px 4px var(--buttonShadow),0 5px 13px color-mix(in srgb,var(--cta) 13%,transparent)
+}
+#switch.primary.active{background-color:var(--soft);color:var(--link);border-color:var(--edging);background-image:linear-gradient(175deg,var(--wash),transparent 76%);box-shadow:inset 0 1px var(--rimLight),0 1px 2px var(--buttonShadow)}
+.segments,.stepper,.withUnit{border:1px solid var(--line);background:var(--bg);background:color-mix(in srgb,var(--bg) 88%,var(--line));box-shadow:inset 0 1px 3px var(--trackShadow)}
+.segments{border-radius:14px;padding:4px;gap:3px}
+.segments button,.stepper button{border-radius:10px}
+.segments button[aria-pressed=true],.segments button[aria-pressed=true]:hover{
+ color:var(--ink);background-color:var(--raised);background-image:linear-gradient(var(--wash),transparent);border-color:transparent;
+ box-shadow:inset 0 1px 0 var(--rimLight),0 1px 3px var(--buttonShadow),0 2px 7px var(--buttonShadow)
+}
+:host([data-tone=light]) .segments button[aria-pressed=true]{background-color:var(--paper)}
+:host([data-tone=light]) .segments{background-color:var(--tile)}
+input.toggle{background-image:linear-gradient(#0000000c,transparent);box-shadow:inset 0 1px 3px #00000024;transition:background-color .2s var(--ease)}
+input.toggle:checked{background-color:var(--accent);background-image:linear-gradient(145deg,#ffffff21,transparent 65%)}
+input.toggle:before{background:linear-gradient(145deg,#fff,#f9f9fb);box-shadow:0 1px 3px #0003,0 1px 1px #0002;transition:transform 200ms var(--ease)}
+textarea,#search{border:1px solid var(--light);background-color:var(--bg);border-radius:12px}
+textarea:focus-visible,#search:focus-visible,.stepper:focus-within,.withUnit:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
+#instructions summary{gap:7px}
+#instructions summary svg{margin-left:0}
+#ruleBadge{flex:none;margin-left:auto;white-space:nowrap;background:var(--soft);color:var(--link);font-size:.8em;font-weight:600;border-radius:7px;padding:3px 8px}
+#ruleIssue:not(:empty){padding-bottom:12px}
+#palettes button[aria-pressed=true]{background-color:var(--soft);border-radius:12px}
+@media(hover:hover) and (pointer:fine){
+ :is(.primary,#load,#retry,#restore,#showBackup,#showManual,#cancel,#refresh,#editRule,#undoRule,#endWait,#palettes button:not([aria-pressed=true])):hover:not(:disabled){
+  filter:brightness(1.045);translate:0 -1px;box-shadow:inset 0 1px 0 var(--rimLight),0 3px 9px var(--buttonShadow)
+ }
+ .segments button[aria-pressed=false]:hover:not(:disabled){background-color:var(--wash);color:var(--ink)}
+ summary:hover{color:var(--link)}
+}
+button:not(:disabled):active{scale:.972;translate:0 0;filter:brightness(.96);box-shadow:inset 0 2px 5px var(--trackShadow);transition-duration:70ms}
+@media(prefers-reduced-motion:reduce){button{scale:none!important;translate:none!important}}
+@media(forced-colors:active){.primary,.segments button[aria-pressed=true],input.toggle{outline:1px solid currentColor}input.toggle{appearance:auto}input.toggle:before{display:none}}
+@media(max-width:620px){
+ aside,:host([data-side=left]) aside{inset:auto 0 0;width:100%;height:94vh;height:94dvh;max-height:94dvh;--pad:18px;border:0;border-radius:20px 20px 0 0;animation:rise .16s var(--ease)}
+ @keyframes rise{from{transform:translateY(26px);opacity:.3}}
+ input:not([type=checkbox]),textarea,select{font-size:max(16px,1em)}
+}
+@container(max-width:425px){
+ header.row,footer,main,nav{padding-inline:16px}
+ header.row{gap:4px}header h2{font-size:clamp(14px,5cqw,1.28em)}
+ nav{gap:5px}nav button{font-size:clamp(12px,3.8cqw,.99em)}
+ footer :is(#switch,#insert,#save,#showManual,#cancel){font-size:1em}
+}
+@container(max-width:336px){
+ header.row,footer,main,nav{padding-inline:10px}
+ header.row .ic{width:29px}header .mark{display:none}
+ nav{gap:2px}nav button{font-size:clamp(10px,3.73cqw,13px)}
+ #instructions summary{font-size:.9em}
+}
+@media(max-height:580px){
+ header.row,footer{padding-block:7px}nav button{min-height:36px;padding-block:6px}
+ footer :is(#switch,#insert,#save,#showManual,#cancel){min-height:37px;margin-top:3px}
+}
 </style>
   <aside hidden role="complementary" aria-labelledby="brand">
   <header class="row">
@@ -1746,12 +1823,71 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-
   const panel=root.querySelector('aside');
   $('rules').textContent=RULE;
   // The five themes follow the palette choices in the user's Archiving Cabinet.
+  // C4 presets, ordered as background / text / accent / sample.
   const schemes={
-    crack:['크랙','ffffff 202024 dc4328 f5f5f6','151516 f5f5f5 ff7052 222224'],
-    paper:['세피아','faf3e6 3a2d22 985025 f1e6d3','28231e f0e2ca e0a461 362e26'],
-    ocean:['미드나이트','f1f6ff 182c4a 2d5fba e4edfc','0e1729 e3edff 75a8ff 192843'],
-    forest:['포레스트','f1f7ef 1c362b 217450 e3efe5','101f1b e1f0e8 6ecdaa 1c302a'],
-    lilac:['라일락','faf6fd 302442 814baa f1e9f8','201b2c f0eafa c4a0ff 302740']
+    "crack": [
+      "크랙",
+      "ffffff 1f1f1f db4024 f2f2f2",
+      "141414 f4f4f4 ff694b 272727"
+    ],
+    "paper": [
+      "세피아",
+      "f7efdf 372d23 9d5427 e9d8bb",
+      "28231e efe1ca e0a461 493a2e"
+    ],
+    "ocean": [
+      "미드나이트",
+      "eef4ff 1a2d4a 2d5fba d8e6fc",
+      "0e1729 e3edff 75a8ff 253d62"
+    ],
+    "forest": [
+      "포레스트",
+      "eff6ee 1c362b 217450 d3e9d8",
+      "101f1b e1f0e8 6ecdaa 234538"
+    ],
+    "lilac": [
+      "라일락",
+      "f7f3fc 302442 7e489f e8def5",
+      "201b2c f0eafa c4a0ff 433457"
+    ]
+  };
+  const c4Theme={
+    "dark": {
+      "bg": "#141414",
+      "panel": "#202023",
+      "raised": "#29292e",
+      "second": "#232326",
+      "line": "#303035",
+      "light": "#3c3c42",
+      "ink": "#f6f6f7",
+      "muted": "#ababB3",
+      "sub": "#929299",
+      "em": "#bebec6",
+      "soft": "#30211f",
+      "tint": "#3b2623",
+      "accent": "#ff694b",
+      "cta": "#fa593c",
+      "accentInk": "#ff8267",
+      "shadow": "0 14px 52px #0006"
+    },
+    "light": {
+      "bg": "#ffffff",
+      "panel": "#ffffff",
+      "raised": "#ededf1",
+      "second": "#f5f5f7",
+      "line": "#e6e6ea",
+      "light": "#d6d6de",
+      "ink": "#1b1b20",
+      "muted": "#676770",
+      "sub": "#72727b",
+      "em": "#595961",
+      "soft": "#fff4f0",
+      "tint": "#ffe7df",
+      "accent": "#db4024",
+      "cta": "#ee4d30",
+      "accentInk": "#c8381d",
+      "shadow": "0 12px 46px #28283922"
+    }
   };
   const toneMedia=matchMedia('(prefers-color-scheme: dark)');
   const appearanceDefaults=()=>({tone:'system',scheme:'crack',palette:{},font:'sans',width:440,size:15,side:'right'});
@@ -1802,12 +1938,19 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-
     const tone=shade(look.tone), custom=look.scheme==='custom';
     const [paper,text,accent,surface]=colors(),ink=contrastInk(paper,text);
     const tile=ratio(surface,ink)>=3.8?surface:blend(paper,ink,.06);
-    const link=contrastInk(paper,accent);
-    const props={paper,ink,accent,tile,link,on:legibleOn(accent),dim:contrastInk(paper,blend(paper,ink,.66)),
-      line:blend(paper,ink,.145),hover:blend(paper,ink,.1),switchOff:blend(paper,ink,.29),
-      warn:contrastInk(paper,lum(paper)>.35?'#aa331a':'#ffae86'),sub:blend(paper,ink,.76),
-      tint:blend(paper,accent,.081),edging:blend(paper,accent,.24),
-      font:({sans:'system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif',serif:'"KoPub Batang","MaruBuri","Nanum Myeongjo",Batang,serif',mono:'"D2Coding","SFMono-Regular",Consolas,monospace'})[look.font],
+    const base=c4Theme[tone],dark=lum(paper)-.05<.32,fg=dark?'#ffffff':'#101013';
+    const mix=k=>blend(paper,fg,k),main=look.scheme==='crack';
+    const p=main?base:{
+      bg:paper,panel:custom?paper:mix(dark?.061:.012),ink:custom?ink:mix(.94),second:custom?tile:mix(.076),
+      raised:mix(.11),line:mix(.14),light:mix(.21),muted:mix(.67),sub:mix(.605),em:mix(.74),
+      soft:blend(paper,accent,.11),tint:blend(paper,accent,.17),accent,cta:accent,
+      accentInk:ratio(paper,accent)>=4.4?accent:blend(accent,fg,.54),shadow:base.shadow
+    };
+    const props={...p,paper:p.panel,tile:p.second,link:custom?contrastInk(paper,accent):p.accentInk,
+      on:main?'#ffffff':legibleOn(accent),onCta:main?'#ffffff':custom?legibleOn(accent):lum(accent)-.05>.28?'#15131b':'#ffffff',
+      dim:custom?contrastInk(paper,p.muted):p.muted,hover:p.raised,switchOff:p.light,
+      warn:contrastInk(p.panel,lum(paper)>.35?'#aa331a':'#ffae86'),edging:blend(p.panel,p.accent,.24),
+      font:({sans:'Pretendard,"Pretendard Variable",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic","Segoe UI",sans-serif',serif:'"KoPub Batang","MaruBuri","Nanum Myeongjo",Batang,serif',mono:'"D2Coding","SFMono-Regular",Consolas,monospace'})[look.font],
       width:look.width+'px',sz:look.size+'px'};
     for (const [k,v] of Object.entries(props)) host.style.setProperty('--'+k,v);
     host.dataset.side=look.side;
@@ -1878,7 +2021,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-
   menu.id='crack-wiki-index-menu';
   menu.setAttribute('aria-label','Crack Wiki Index');
   menu.setAttribute('aria-keyshortcuts','Alt+Shift+L');
-  menu.style.cssText='display:flex;align-items:center;gap:8px;width:100%;text-align:left;min-height:52px;box-sizing:border-box;padding:11px 10px;border:0;border-radius:9px;background:transparent;color:var(--text_primary,inherit);cursor:pointer;font:500 14px/1.4 system-ui,sans-serif;';
+  menu.style.cssText='display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;text-align:left;min-height:52px;box-sizing:border-box;padding:12px 10px;border:0;border-radius:11px;background:transparent;color:var(--text_primary,inherit);cursor:pointer;font:inherit;font-weight:500;font-size:14px;line-height:1.4;transition:background .16s;';
   menu.innerHTML=`<span style="display:grid;color:var(--icon_secondary,currentColor)">${icon('book',24)}</span><span style="flex:1;overflow-wrap:anywhere">Crack Wiki Index</span><span data-badge style="font-size:11px;font-weight:600;white-space:nowrap;"></span>`;
   const badge=menu.querySelector('[data-badge]');
   menu.onmouseenter=()=>{menu.style.background='color-mix(in srgb,currentColor 6%,transparent)';};
@@ -1888,7 +2031,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-
     const s=state, held=s.working || activeJobs.has(s.room?.chat);
     const tag=held?'처리 중':s.recover?'복원':s.task?'읽는 중':s.hook?(s.mode==='full'?'전체':'자동'):s.record?'열림':'';
     badge.textContent=tag;
-    badge.style.color=s.recover?'#df6149':s.hook?'#23966d':'currentColor';
+    badge.style.color=s.recover?'#df6149':s.hook?colors()[2]:'currentColor';
     badge.style.opacity=s.hook||s.recover?'1':'.66';
     menu.setAttribute('aria-expanded',String(!panel.hidden));
     menu.setAttribute('aria-busy',String(!!s.task || held));
@@ -1983,7 +2126,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-
     $('modeSummary').textContent=held?'':full?'전체':('자동선별 · 최대 '+fmt(s.budget)+'자');
     $('state').textContent=held?'처리 중':s.recover?'복원 대기':combined(s)?'공동 주입':active?'주입 켜짐':'주입 꺼짐';
     $('state').classList.toggle('live',active);
-    $('room').textContent='v1.2.0  ·  '+(s.room.chat?'채팅방 '+s.room.chat.slice(-6):'작품 상세');
+    $('room').textContent='v1.2.1  ·  '+(s.room.chat?'채팅방 '+s.room.chat.slice(-6):'작품 상세');
     $('name').textContent=r?r.name:busy?'위키를 확인하고 있습니다':wait?'저장본 확인 중':s.cache?'이 작품의 저장본':'저장된 위키 없음';
     $('stats').textContent=r?'문서 '+fmt(r.docs.length)+'개 · 원문 '+fmt(r.total)+'자':
         s.cache?'이 브라우저에 보관 중':wait?'':'본문과 연결된 하위 문서를 읽습니다.';
@@ -2036,7 +2179,7 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:1px}input[type=color]::-
     $('notice').textContent=!s.room.chat?'채팅방에서 저장본이 자동으로 열립니다.':
       held?'원문 복원 완료까지 이 탭을 유지해 주세요.':
       s.recover?'상단의 원문 복원에서 처리할 수 있습니다.':
-      combined(s)?'장기기억 OOC와 함께 주입합니다. 답변 원문을 포함해 8,000자까지 사용하며, 복원 전에 탭을 닫으면 자료가 남을 수 있습니다.':
+      combined(s)?'Crack RE-Member와 함께 주입합니다. 답변 원문을 포함해 8,000자까지 사용하며, 복원 전에 탭을 닫으면 자료가 남을 수 있습니다.':
       problem || ((r?.errors?.length?'읽은 문서만 사용합니다. ':'')+
         '일반 전송 직전에 서버의 AI 답변을 잠시 수정하고 응답 후 복원합니다. 탭을 닫으면 위키가 남을 수 있습니다.');
     updateLast();
