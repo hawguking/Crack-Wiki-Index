@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Crack Wiki Index
 // @namespace    crack-wiki-check
-// @version      1.2.1
+// @version      1.2.1.1
 // @homepageURL  https://github.com/hawguking/Crack-Wiki-Index
 // @supportURL   https://github.com/hawguking/Crack-Wiki-Index/issues
 // @downloadURL  https://raw.githubusercontent.com/hawguking/Crack-Wiki-Index/main/Crack-Wiki-Index.user.js
@@ -21,7 +21,6 @@
   if (location.origin !== 'https://crack.wrtn.ai' || window.top !== window ||
       document.getElementById('crack-wiki-check')) return;
 
-  const base = 'https://crack-api.wrtn.ai/crack-api';
   const validId = (s) => typeof s === 'string' && /^[a-f\d]{24}$/i.test(s);
   function current() {
     const path = location.pathname.replace(/\/+$/, '');
@@ -61,19 +60,37 @@
     }
     return null;
   }
+  // Detail pages expose GET helpers for these three public resources. The
+  // optional preview endpoint is unrelated to reading a published document.
   function wikiReaders() {
     if (readers) return readers;
-    readers = lookup(['/wiki/preview','/wiki/documents/','/stories/','.character.get('], entries => {
-      const routes = new Set(['/stories/'+probeId, '/stories/'+probeId+'/wiki', '/wiki/documents/'+probeId]);
-      const selected = new Map();
+    const routes = new Set(['/stories/'+probeId, '/stories/'+probeId+'/wiki', '/wiki/documents/'+probeId]);
+    const queries = lookup(['/wiki/documents/','/stories/','.character.get('], entries => {
+      const found = new Map();
       for (const q of entries) {
         if (typeof q?.fetcher !== 'function' || typeof q.getKey !== 'function') continue;
-        const key = q.getKey({storyId:probeId, documentId:probeId});
-        if (routes.has(key)) selected.set(key,q);
+        if (!Function.prototype.toString.call(q.fetcher).includes('.character.get(')) continue;
+        let key;
+        try { key = q.getKey({storyId:probeId, documentId:probeId}); } catch { continue; }
+        if (routes.has(key)) found.set(key,q);
       }
-      return selected.size === routes.size ? selected : null;
+      return found.size === routes.size ? found : null;
     });
-    return readers;
+    if (queries) {
+      readers = {queries};
+      return readers;
+    }
+    // Opening a chat directly may not load the story detail tab. Use the
+    // same web reader as those three helpers, restricted by readJSON below.
+    // Never retry a denied or masked result with another request method.
+    const site = lookup(['"character-chat"'], entries => {
+      for (const obj of entries) {
+        if (typeof obj?.character?.get === 'function' && typeof obj?.characterChat?.get === 'function')
+          return obj.character;
+      }
+      return null;
+    });
+    return site ? {site} : null;
   }
   function storySend() {
     if (standardSend) return standardSend;
@@ -100,23 +117,19 @@
     const m = /^\/(?:stories\/([a-f\d]{24})(?:\/wiki)?|wiki\/documents\/([a-f\d]{24}))$/i.exec(route);
     if (!m || (m[1] && m[1] !== current()?.story)) throw new Error('조회할 작품을 다시 확인해 주세요.');
     const param = m[1] ? {storyId:m[1]} : {documentId:m[2]};
-    const query = task.queries?.get(route.replace(m[1] || m[2], probeId));
-    let envelope;
-    if (query && query.getKey(param) === route) {
-      try {
-        const response = await query.fetcher(param, {signal:task.signal,timeout:24000});
-        envelope = response?.data?.result === 'SUCCESS' ? response.data : response;
-      } catch (err) {
-        throw networkError(err?.response?.status);
-      }
-    } else {
-      const res = await fetch(base + route, {
-        method:'GET', credentials:'include', referrerPolicy:'no-referrer', redirect:'error',
-        cache:'no-store', signal:task.signal
-      });
-      if (!res.ok) throw networkError(res.status);
-      envelope = await res.json();
+    const query = task.reader?.queries?.get(route.replace(m[1] || m[2], probeId));
+    if (query ? query.getKey(param) !== route : !task.reader?.site)
+      throw new Error('크랙의 위키 조회 기능을 찾지 못했습니다. 페이지를 새로고침해 주세요.');
+    const opts = {signal:task.signal,timeout:24000};
+    let response;
+    try {
+      response = query ? await query.fetcher(param, opts) : await task.reader.site.get(route, opts);
+    } catch (err) {
+      throw networkError(err?.response?.status);
     }
+    const envelope = response?.data?.result === 'SUCCESS' ? response.data : response;
+    if (envelope?.result && envelope.result !== 'SUCCESS')
+      throw new Error('크랙에서 위키 조회를 허용하지 않았습니다.');
     const data = envelope?.data;
     if (!data || typeof data !== 'object') throw new Error('위키 응답 형식이 달라졌습니다.');
     return data;
@@ -152,7 +165,7 @@
       task.signal.addEventListener('abort',abort,{once:true});
       let delay = 0;
       try {
-        const result = await readJSON(path,{queries:task.queries,signal:sub.signal});
+        const result = await readJSON(path,{reader:task.reader,signal:sub.signal});
         ensure(task);
         return result;
       } catch (err) {
@@ -175,7 +188,7 @@
     const meta = await requestPage(task, '/stories/'+task.room.story);
     if (meta._id !== task.room.story) throw new Error('작품 정보가 현재 방과 다릅니다.');
     if (/세이프티\s*필터\s*적용\s*스토리/.test(meta.name || ''))
-      throw new Error('크랙이 작품 정보를 가렸습니다. 같은 계정에서 작품의 위키 탭이 열리는지 확인해 주세요.');
+      throw new Error('크랙의 작품 조회 결과에 세이프티 필터 안내가 표시되어 불러오기를 중단했습니다. 기존 저장본은 유지됩니다.');
     if (meta.wiki?.available !== true) throw new Error('현재 계정에서 이 작품의 위키를 열 수 없습니다.');
     if (meta.wiki.hasContent === false) throw new Error('작성된 위키가 없습니다.');
     if (!validId(meta.wiki.mainDocumentId)) throw new Error('위키 본문 주소를 확인할 수 없습니다.');
@@ -1514,7 +1527,7 @@
   }
   const host=document.createElement('div');
   host.id='crack-wiki-check';
-  host.dataset.wikiIndex='1.2.1';
+  host.dataset.wikiIndex='1.2.1.1';
   const root=host.attachShadow({mode:'open'});
   const $=id=>root.getElementById(id);
   const items=sel=>Array.from(root.querySelectorAll(sel));
@@ -2126,7 +2139,7 @@ button:not(:disabled):active{scale:.972;translate:0 0;filter:brightness(.96);box
     $('modeSummary').textContent=held?'':full?'전체':('자동선별 · 최대 '+fmt(s.budget)+'자');
     $('state').textContent=held?'처리 중':s.recover?'복원 대기':combined(s)?'공동 주입':active?'주입 켜짐':'주입 꺼짐';
     $('state').classList.toggle('live',active);
-    $('room').textContent='v1.2.1  ·  '+(s.room.chat?'채팅방 '+s.room.chat.slice(-6):'작품 상세');
+    $('room').textContent='v1.2.1.1  ·  '+(s.room.chat?'채팅방 '+s.room.chat.slice(-6):'작품 상세');
     $('name').textContent=r?r.name:busy?'위키를 확인하고 있습니다':wait?'저장본 확인 중':s.cache?'이 작품의 저장본':'저장된 위키 없음';
     $('stats').textContent=r?'문서 '+fmt(r.docs.length)+'개 · 원문 '+fmt(r.total)+'자':
         s.cache?'이 브라우저에 보관 중':wait?'':'본문과 연결된 하위 문서를 읽습니다.';
@@ -2277,7 +2290,7 @@ button:not(:disabled):active{scale:.972;translate:0 0;filter:brightness(.96);box
     if (!s.room || s.task || !s.initialized || s.working) return;
     disconnect(s);
     const prior=s.record;
-    const task={room:s.room,queries:wikiReaders(),controller:new AbortController()};
+    const task={room:s.room,reader:wikiReaders(),controller:new AbortController()};
     task.signal=task.controller.signal;
     s.task=task;
     s.fullOK=false;
@@ -2287,12 +2300,12 @@ button:not(:disabled):active{scale:.972;translate:0 0;filter:brightness(.96);box
     notify(restore?'저장본의 버전과 열람 권한을 확인하고 있습니다.':'작품 정보를 확인하고 있습니다.');
     try {
       // On a cold page the site's signed-in wiki reader can arrive after the UI.
-      if (auto && !task.queries) {
+      if (!task.reader) {
         for (const delay of [200,400,650,1000,1500]) {
           await pause(delay,task.signal);
           ensure(task);
-          task.queries=wikiReaders();
-          if (task.queries) break;
+          task.reader=wikiReaders();
+          if (task.reader) break;
         }
       }
       const meta=await storyMeta(task);
